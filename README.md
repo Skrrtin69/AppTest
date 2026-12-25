@@ -342,7 +342,7 @@ Settings › Tools › **Reverse Search Image**:
 - **Adapter fields:** `tagCountPath` (where a suggestion's post count is) and `tagNamePath` (where its name is; overrides `autocompleteNameKey`). Both are optional. Without `tagCountPath`, the app looks for `post_count`, `count`, `posts`, `postCount`, `total` and `use_count`, then a count written in the label ("blush (3922720)"). Legacy boards are detected at `index.php?page=autocomplete2&term=…` and `public/autocomplete.php?q=…`. Auto-Configure fills in `tagCountPath` when the suggestions include a count.
 - **Requirement:** both features need a working suggestions address (`autocompletePath`). Auto-Configure now accepts a suggestions address only if its answers actually match what was typed. Some addresses ignore the query and always return the newest tags, and those are now rejected.
 
-## What's new (Phases 1–37)
+## What's new (Phases 1–38)
 
 **Playback and errors**
 - Videos that come in both MP4 and WebM play as MP4 (native, with sound). WebM-only videos play with sound in the web player; tap the speaker to mute/unmute.
@@ -567,6 +567,12 @@ A full review of video playback while paging (the original paging fix is intact)
 - **The built-in player no longer pauses on the pager's false "disappear"** while you swipe, a repeated "appear" no longer undoes your pause, and when iOS pauses it (headphones out, a call) the play button shows it.
 - A neighbouring page no longer shows "didn't start within N seconds" when you swipe to it; holding for 2× is released if the stream closes mid-hold.
 - **Follow-up review of these fixes:** a VLCKit video arriving with autoplay on now plays even when its surface is rebuilt a moment later; a stream still opening when you swipe away is paused as soon as it starts (no sound from a page you left); a first-frame preview cut short by a swipe no longer leaves the page stuck on "Loading video..."; after headphones are unplugged a surface rebuild doesn't start the video again through the speaker; the loading watchdog restarts after each reopen, so a reopen that hangs ends in the Retry card; and closing the viewer pauses every player (except one in Picture in Picture) as a safety net.
+
+**Smarter Auto-Configure (Phase 38)**
+- **Sites that use a subfolder API (like `example.org/api/v2`) now resolve automatically.** Auto-Configure used to append its known API shapes only to the entered URL, so pasting `example.org/api/v2` doubled the path (`/api/v2/api/v2/search…`) and missed the endpoint. It now also tries the templates against the bare host.
+- When the entered URL returns valid JSON that isn't a list of results (an API info page, a version endpoint), the resolver keeps trying other paths instead of stopping.
+- `"result"` (singular) is now a recognized list name, matching APIs that use it instead of `"results"`.
+- More API shapes: `/api/v1/search`, `/api/v3/search`, `/api/search`, `/api/v2/galleries/search`.
 
 **Device fixes (Phase 37)**
 - **An MP4 kept playing its sound after you swiped to the next post.** The pager doesn't update a page once it's off screen, so the player never heard it had left. The viewer now tells every player which post is on screen, and they pause or start from that directly.

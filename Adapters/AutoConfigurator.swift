@@ -110,7 +110,7 @@ struct AutoConfigurator {
     var existingIDs: Set<String>
 
     static let mediaExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "webm", "mp4", "mov", "m4v", "avif", "bmp"]
-    static let listNames: Set<String> = ["posts", "items", "results", "data", "hits", "entries", "list", "records", "rows", "content", "media", "images", "videos"]
+    static let listNames: Set<String> = ["posts", "items", "results", "result", "data", "hits", "entries", "list", "records", "rows", "content", "media", "images", "videos"]
     static let placeholders: Set<String> = ["tags", "page", "cursor", "sort", "rating"]
 
     // MARK: - Run
@@ -450,10 +450,15 @@ extension AutoConfigurator {
         "/post/index.json?tags={tags}&page={page}",
         "/api/posts?tags={tags}&page={page}",
         // Versioned APIs that replaced the older paths above.
+        "/api/v1/search?query={tags}&page={page}",
         "/api/v2/search?query={tags}&page={page}",
         "/api/v2/posts?tags={tags}&page={page}",
+        "/api/v3/search?query={tags}&page={page}",
+        "/api/search?q={tags}&page={page}",
+        "/api/search?query={tags}&page={page}",
         // Gallery/album style sites (single galleries at /api/gallery/{id}).
         "/api/galleries/search?query={tags}&page={page}",
+        "/api/v2/galleries/search?query={tags}&page={page}",
     ]
     /// Filled in when nothing answered, for the user to check.
     static let defaultTemplate = "/posts.json?tags={tags}&page={page}"
@@ -590,42 +595,50 @@ extension AutoConfigurator {
             asIs.urlTemplate = origin
             let r = await analyze(asIs)
             switch r {
-            case .failure(.notJSON), .failure(.http), .failure(.network): break
+            case .failure(.notJSON), .failure(.http), .failure(.network),
+                 .failure(.noList), .failure(.noMedia): break
             default: return (r, origin)
             }
         }
+        // Bases to try: the entered URL, then the bare host (if the URL had
+        // path segments like example.org/api/v2 — the templates already cover
+        // the most common API paths, so appending them to the bare host finds
+        // the right endpoint even when the user entered a subfolder).
+        var bases = [origin]
+        if let parts = Self.splitTemplate(origin), parts.origin != origin {
+            bases.append(parts.origin)
+        }
         var httpsMayFail = guessedScheme
-        for t in Self.apiTemplates {
-            var attempt = input
-            attempt.quickProbe = true
-            attempt.urlTemplate = origin + t
-            var r = await analyze(attempt)
-            // https was only assumed and couldn't connect: same path over http.
-            if httpsMayFail, Self.isNetworkFailure(r), let httpOrigin = Self.httpVersion(origin) {
-                attempt.urlTemplate = httpOrigin + t
-                let r2 = await analyze(attempt)
-                if !Self.isNetworkFailure(r2) {
-                    // The site speaks plain http: use it for the remaining paths too.
-                    origin = httpOrigin
-                    httpsMayFail = false
-                    r = r2
+        for base in bases {
+            var probeBase = base
+            for t in Self.apiTemplates {
+                var attempt = input
+                attempt.quickProbe = true
+                attempt.urlTemplate = probeBase + t
+                var r = await analyze(attempt)
+                // https was only assumed and couldn't connect: same path over http.
+                if httpsMayFail, Self.isNetworkFailure(r), let httpBase = Self.httpVersion(probeBase) {
+                    attempt.urlTemplate = httpBase + t
+                    let r2 = await analyze(attempt)
+                    if !Self.isNetworkFailure(r2) {
+                        probeBase = httpBase
+                        httpsMayFail = false
+                        r = r2
+                    }
                 }
-            }
-            DebugLog.log("Probe", "\(t) → \(Self.verdict(r))")
-            switch r {
-            // A webpage, an error page (404…) or no answer: try the next shape.
-            case .failure(.notJSON), .failure(.http), .failure(.network):
-                continue
-            // JSON (even if it needs a login or a manual field pick): this is the API.
-            default:
-                // Gallery-style search: single galleries live next to it.
-                if t.hasPrefix("/api/galleries/search"), case .success(var p) = r, p.config.postPath.isEmpty {
-                    p.config.postPath = "gallery/{id}"
-                    p.guesses[.postPath] = FieldGuess(level: .medium, reason: "Gallery-style API: single galleries are usually at /api/gallery/{id}.",
-                                                      value: p.config.jsonValue(for: .postPath))
-                    return (.success(p), attempt.urlTemplate)
+                DebugLog.log("Probe", "\(probeBase)\(t) → \(Self.verdict(r))")
+                switch r {
+                case .failure(.notJSON), .failure(.http), .failure(.network):
+                    continue
+                default:
+                    if t.hasPrefix("/api/galleries/search"), case .success(var p) = r, p.config.postPath.isEmpty {
+                        p.config.postPath = "gallery/{id}"
+                        p.guesses[.postPath] = FieldGuess(level: .medium, reason: "Gallery-style API: single galleries are usually at /api/gallery/{id}.",
+                                                          value: p.config.jsonValue(for: .postPath))
+                        return (.success(p), attempt.urlTemplate)
+                    }
+                    return (r, attempt.urlTemplate)
                 }
-                return (r, attempt.urlTemplate)
             }
         }
         return (.failure(.badAddress(Self.unresolvedMessage)), origin + Self.defaultTemplate)
