@@ -655,6 +655,21 @@ extension AutoConfigurator {
                 set(.mediaBaseURL, .high, "Addresses like '\(value.prefix(40))' are relative; joined to \(base.absoluteString) they loaded correctly.")
                 return
             }
+            // Try common media subdomains (t., i., cdn., media., static., img.) for
+            // sites that serve thumbnails from a different host than the API.
+            if parts.host.contains("."), parts.host.first?.isLetter == true {
+                for sub in ["t", "i", "cdn", "media", "static", "img"] {
+                    guard let subBase = URL(string: "\(parts.scheme)://\(sub).\(parts.host)/") else { continue }
+                    var c = config
+                    c.mediaBaseURL = subBase
+                    guard let url = GenericAdapter(config: c, client: adapter.client).resolve(value),
+                          let (_, resp) = try? await adapter.client.data(for: url, rateLimited: false, acceptAnyStatus: true),
+                          (200...299).contains(resp.statusCode) else { continue }
+                    config.mediaBaseURL = subBase
+                    set(.mediaBaseURL, .high, "Addresses like '\(value.prefix(40))' are relative; joined to \(subBase.absoluteString) they loaded correctly.")
+                    return
+                }
+            }
             config.mediaBaseURL = candidates.first!
             set(.mediaBaseURL, .low, "Addresses like '\(value.prefix(40))' are relative, and joining them to \(candidates.map { $0.absoluteString }.joined(separator: " or ")) didn't load. Check the preview.")
         }

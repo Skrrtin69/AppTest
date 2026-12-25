@@ -573,6 +573,7 @@ A full review of video playback while paging (the original paging fix is intact)
 - When the entered URL returns valid JSON that isn't a list of results (an API info page, a version endpoint), the resolver keeps trying other paths instead of stopping.
 - `"result"` (singular) is now a recognized list name, matching APIs that use it instead of `"results"`.
 - More API shapes: `/api/v1/search`, `/api/v3/search`, `/api/search`, `/api/v2/galleries/search`.
+- **Media subdomain probing:** when thumbnail URLs are relative and don't load from the API host or site root, Auto-Configure tries common media subdomains (`t.`, `i.`, `cdn.`, `media.`, `static.`, `img.`) and picks the first that serves the image. This fixes sites like nhentai whose thumbnails live on a CDN subdomain.
 
 **Device fixes (Phase 37)**
 - **An MP4 kept playing its sound after you swiped to the next post.** The pager doesn't update a page once it's off screen, so the player never heard it had left. The viewer now tells every player which post is on screen, and they pause or start from that directly.
