@@ -24,7 +24,7 @@ enum FieldGuide {
         Section("Basics", "What this site is called and where it lives.",
          [.id, .displayName, .baseURL, .mediaBaseURL, .requiresAuth, .rateLimitPerSecond]),
         Section("Web addresses", "How to build the address for a search and for a single post. Words in {curly braces} are filled in by the app.",
-         [.searchPath, .postPath, .tagSeparator, .tagSpaceReplacement, .firstPageIndex, .sortOptions, .ratingOptions, .randomTag]),
+         [.searchPath, .browsePath, .postPath, .tagSeparator, .tagSpaceReplacement, .firstPageIndex, .sortOptions, .ratingOptions, .randomTag]),
         Section("Finding things in the answer", "Where each piece of information sits inside the site's JSON answer. Use the Field Mapper to discover these — paste an answer, tap a row, choose \"Use as…\".",
          [.searchResultsPath, .postIDPath, .thumbnailURLPath, .mediaURLPath, .sampleURLPath, .alternateMediaURLPaths, .mediaTypePath, .tagsPath, .tagsNameKey, .tagCategoryKey, .galleryPath, .galleryURLKey, .sourceURLPath, .postResultPath, .metadataPaths]),
         Section("Tag suggestions", "Optional. Lets the search bar suggest tags while you type.",
@@ -55,6 +55,7 @@ enum FieldGuide {
         e(.requiresAuth, "Requires login", "Turn on if the site refuses to answer without a login or key. The app will log in automatically before searching.", "false")
         e(.rateLimitPerSecond, "Requests per second", "The most requests the app may send to this site each second. Lower it if the site complains about too many requests.", "2")
         e(.searchPath, "Search path", "Added to the base address to search. Placeholders: {tags} = what you typed, {page} = page number, {cursor} = next-page token, {sort} and {rating} = what you picked in the menus.", "posts.json?tags={tags}&page={page}", required: true)
+        e(.browsePath, "Browse path", "Only for sites whose search refuses an empty search: the address used when nothing is typed, such as a list of all or newest posts. Same placeholders as Search path except {tags}. Leave empty to use Search path with no tags.", "galleries?page={page}")
         e(.postPath, "Post path", "Added to the base address to load a single post. {id} is replaced by the post's ID.", "post/{id}.json")
         e(.tagSeparator, "Tag separator", "What goes between tags in {tags}. Most sites use + (a plus sign).", "+")
         e(.firstPageIndex, "First page number", "The number the site uses for the first page — usually 1, sometimes 0.", "1")

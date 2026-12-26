@@ -11,6 +11,9 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
     var displayName: String
     var baseURL: URL
     var searchPath: String
+    /// Used instead of searchPath when nothing is typed, for sites whose search refuses an
+    /// empty query (e.g. a separate "all galleries" list). Empty = searchPath with no tags.
+    var browsePath: String?
     var postPath: String
     var mediaBaseURL: URL
     var requiresAuth: Bool
@@ -119,7 +122,7 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
     var poolSearchTemplate: String?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, displayName, baseURL, searchPath, postPath, mediaBaseURL, requiresAuth, rateLimitPerSecond
+        case id, displayName, baseURL, searchPath, browsePath, postPath, mediaBaseURL, requiresAuth, rateLimitPerSecond
         case searchResultsPath, postIDPath, thumbnailURLPath, mediaURLPath, mediaTypePath, tagsPath, tagsNameKey, sourceURLPath
         case videoExtensions, gifExtensions, authStyle, authParamName, paginationStyle, hasNextPagePath, cursorPath
         case sampleURLPath, postResultPath, metadataPaths, authCheckPath, tagSeparator, firstPageIndex
@@ -156,6 +159,7 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? id
         baseURL = try c.decode(URL.self, forKey: .baseURL)
         searchPath = try c.decode(String.self, forKey: .searchPath)
+        browsePath = try c.decodeIfPresent(String.self, forKey: .browsePath)
         postPath = try c.decodeIfPresent(String.self, forKey: .postPath) ?? ""
         mediaBaseURL = try c.decodeIfPresent(URL.self, forKey: .mediaBaseURL) ?? baseURL
         requiresAuth = try c.decodeIfPresent(Bool.self, forKey: .requiresAuth) ?? false
@@ -225,6 +229,7 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(displayName, forKey: .displayName)
         try c.encode(baseURL, forKey: .baseURL); try c.encode(searchPath, forKey: .searchPath)
+        try c.encode(browsePath, forKey: .browsePath)
         try c.encode(postPath, forKey: .postPath); try c.encode(mediaBaseURL, forKey: .mediaBaseURL)
         try c.encode(requiresAuth, forKey: .requiresAuth); try c.encode(rateLimitPerSecond, forKey: .rateLimitPerSecond)
         try c.encode(searchResultsPath, forKey: .searchResultsPath); try c.encode(postIDPath, forKey: .postIDPath)

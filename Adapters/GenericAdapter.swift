@@ -34,7 +34,8 @@ final class GenericAdapter: SiteAdapter {
             "rating": Self.encode(options.rating ?? ""),
         ]
         for (k, v) in options.extra { vars[k] = Self.encode(v) }
-        return try buildURL(path: config.searchPath, vars: vars)
+        let path = tagString.isEmpty ? (config.browsePath?.nonEmpty ?? config.searchPath) : config.searchPath
+        return try buildURL(path: path, vars: vars)
     }
 
     /// Applies tagSpaceReplacement to spaces inside one tag ("blue sky" → "blue_sky").

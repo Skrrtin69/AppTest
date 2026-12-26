@@ -178,6 +178,7 @@ struct AdapterEditorView: View {
         case .requiresAuth: Toggle("Requires login", isOn: $c.requiresAuth)
         case .rateLimitPerSecond: number($rateText, "2", id: "field-rate")
         case .searchPath: plain($c.searchPath, "posts.json?tags={tags}&page={page}", id: "field-searchPath")
+        case .browsePath: plain(opt(\.browsePath), "(same as Search path)", id: "field-browsePath")
         case .postPath: plain($c.postPath, "post/{id}.json", id: "field-postPath")
         case .tagSeparator: plain($c.tagSeparator, "+", id: "field-tagSeparator")
         case .firstPageIndex: number($firstPageText, "1", id: "field-firstPage")

@@ -429,6 +429,73 @@ extension AutoConfigurator {
             }
         }
 
+        /// Opening a site with nothing typed sends the search with empty tags. Some APIs refuse
+        /// that (nhentai's search requires a query) but have a separate list of all posts, so
+        /// when the empty search fails, addresses next to the search are tried and the first
+        /// whose results map to posts with the same fields becomes browsePath.
+        mutating func probeBrowse(adapter: GenericAdapter) async {
+            func posts(_ path: String) async -> Result<Int, Error> {
+                var c = config
+                c.searchPath = path
+                c.browsePath = nil
+                let a = GenericAdapter(config: c, client: adapter.client)
+                a.session = adapter.session
+                do { return .success(try await a.search(tags: [], options: SearchOptions(), page: 1).posts.count) }
+                catch { return .failure(error) }
+            }
+            let blank = await posts(config.searchPath)
+            if case .success(let n) = blank, n > 0 {
+                config.browsePath = nil
+                set(.browsePath, .high, "Searching with nothing typed already lists posts, so no separate address is needed.")
+                return
+            }
+            let why: String
+            switch blank {
+            case .failure(let e): why = e.localizedDescription
+            case .success: why = "it came back empty"
+            }
+            for candidate in Self.browseCandidates(for: config.searchPath) {
+                guard case .success(let n) = await posts(candidate), n > 0 else { continue }
+                config.browsePath = candidate
+                set(.browsePath, .high, "Searching with nothing typed fails (\(why)); '\(candidate)' lists \(n) posts with the same fields, so it's used when the search box is empty.")
+                return
+            }
+            config.browsePath = nil
+            set(.browsePath, .low, "Searching with nothing typed fails (\(why)) and no list of all posts was found next to the search address. Type something to search this site, or fill this in by hand.")
+        }
+
+        /// Browse addresses to try for a search address: the search without its {tags}
+        /// parameter, then a search-like last folder ("search", "find") swapped for list-like
+        /// names, then the folder above it. Other parameters ({page}, {sort}...) are kept.
+        static func browseCandidates(for searchPath: String) -> [String] {
+            let pathPart: Substring, queryPart: Substring?
+            if let q = searchPath.firstIndex(of: "?") {
+                pathPart = searchPath[..<q]; queryPart = searchPath[searchPath.index(after: q)...]
+            } else {
+                pathPart = Substring(searchPath); queryPart = nil
+            }
+            let kept = (queryPart ?? "").split(separator: "&").filter { !$0.contains("{tags}") }
+            let query = kept.isEmpty ? "" : "?" + kept.joined(separator: "&")
+            var segments = pathPart.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            var out: [String] = []
+            func add(_ path: String) {
+                let s = path + query
+                if s != searchPath, !out.contains(s) { out.append(s) }
+            }
+            add(String(pathPart))
+            guard let last = segments.last, !last.isEmpty else { return out }
+            let dot = last.firstIndex(of: ".")
+            let stem = String(last[..<(dot ?? last.endIndex)]).lowercased()
+            let ext = dot.map { String(last[$0...]) } ?? ""
+            guard ["search", "find", "query", "lookup", "searches"].contains(stem) else { return out }
+            for name in ["galleries", "posts", "all", "list", "browse", "latest", "recent", "items"] {
+                segments[segments.count - 1] = name + ext
+                add(segments.joined(separator: "/"))
+            }
+            if segments.count > 1 { add(segments.dropLast().joined(separator: "/")) }
+            return out
+        }
+
         /// Tries common suggestion addresses next to the API (then at the site root); the first
         /// that answers with a list of tag-like items wins.
         mutating func probeAutocomplete(adapter: GenericAdapter) async {

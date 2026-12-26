@@ -112,6 +112,8 @@ struct AutoConfigurator {
     static let mediaExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "webm", "mp4", "mov", "m4v", "avif", "bmp"]
     static let listNames: Set<String> = ["posts", "items", "results", "result", "data", "hits", "entries", "list", "records", "rows", "content", "media", "images", "videos"]
     static let placeholders: Set<String> = ["tags", "page", "cursor", "sort", "rating"]
+    /// Sample word for sites whose search refuses an empty query, when the user gave none.
+    static let fallbackSampleTag = "a"
 
     // MARK: - Run
 
@@ -194,6 +196,15 @@ struct AutoConfigurator {
         if !isJSONBody, Self.mentionsAuth(data) {
             return Self.authFailure(input: input, status: response.statusCode, data: data)
         }
+        // Some searches refuse an empty query (nhentai: 400 "Validation error"). With no sample
+        // word given, try once more with a common one before giving up on this address.
+        if [400, 422].contains(response.statusCode), template.contains("{tags}"),
+           input.sampleTag.trimmingCharacters(in: .whitespaces).isEmpty {
+            var retry = input
+            retry.sampleTag = Self.fallbackSampleTag
+            DebugLog.log("Probe", "Empty search refused (HTTP \(response.statusCode)); retrying with '\(Self.fallbackSampleTag)'")
+            return await analyze(retry)
+        }
         guard (200...299).contains(response.statusCode) else {
             return .failure(.http(status: response.statusCode,
                                   body: ErrorParser.message(from: data, contentType: response.value(forHTTPHeaderField: "Content-Type")) ?? String(bodyText.prefix(500))))
@@ -245,6 +256,7 @@ struct AutoConfigurator {
         } else {
             await builder.probeFirstPage(adapter: adapter)
         }
+        await builder.probeBrowse(adapter: adapter)
         builder.finish()
         return .success(AutoConfigProposal(config: builder.config, guesses: builder.guesses,
                                            sampleNodes: Array(items.prefix(5)), rawJSON: raw,
