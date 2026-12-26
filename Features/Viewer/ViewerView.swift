@@ -677,7 +677,7 @@ struct ViewerPage: View {
             } else if loadingGallery {
                 GalleryLoadingPage(post: post, error: galleryError, onRetry: onRetryGallery, onTap: { onTap(0.5) })
             } else if post.isGallery {
-                GalleryPage(post: post, isActive: isActive, onTap: { onTap(0.5) }, onFinished: onFinished)
+                GalleryPage(post: post, isActive: isActive, showControls: showControls, onTap: { onTap(0.5) }, onFinished: onFinished)
             } else if post.mediaType == .video && settings.mediaWaitsForWiFi && !videoAllowed {
                 // Wi-Fi only: a still and buttons (with the file sizes) instead of streaming on mobile data.
                 ZStack {

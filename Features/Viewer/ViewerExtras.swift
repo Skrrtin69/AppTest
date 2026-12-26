@@ -196,6 +196,8 @@ struct VerticalItem: View {
 struct GalleryPage: View {
     let post: Post
     let isActive: Bool
+    /// The reader's own buttons come and go with the viewer's controls.
+    var showControls: Bool = true
     var onTap: () -> Void
     var onFinished: () -> Void = {}
     @State private var current = 0
@@ -221,7 +223,7 @@ struct GalleryPage: View {
 
     /// The split/join button sits on whole wide pages, and on the first half of a split one.
     func showsSplitButton(_ row: Row, firstRowOfPage: Bool) -> Bool {
-        guard isActive, firstRowOfPage else { return false }
+        guard isActive, showControls, firstRowOfPage else { return false }
         return row.half != nil || (ratios[row.page] ?? 0) > 1.2
     }
 
@@ -286,7 +288,7 @@ struct GalleryPage: View {
             .contentShape(Rectangle())
             .onTapGesture { onTap() }
             .overlay(alignment: .top) {
-                if isActive, let page = offerResume {
+                if isActive, showControls, let page = offerResume {
                     Button {
                         jump(to: rows.first { $0.page == page }, proxy)
                         offerResume = nil
@@ -302,7 +304,7 @@ struct GalleryPage: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if isActive {
+                if isActive && showControls {
                     HStack(spacing: 4) {
                         Button { jump(to: rows.first, proxy) } label: { barIcon("arrow.up.to.line") }
                             .accessibilityLabel("First page")
@@ -322,6 +324,7 @@ struct GalleryPage: View {
                     .contentShape(Capsule())
                     .onTapGesture {}
                     .padding(.bottom, 88)
+                    .transition(.opacity)
                 }
             }
             .onAppear {
