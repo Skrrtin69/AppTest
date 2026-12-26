@@ -176,8 +176,8 @@ struct GridCell: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if post.isGallery {
-                    Label("\(post.pages?.count ?? 0)", systemImage: "square.stack.fill")
+                if post.pageTotal > 1 {
+                    Label("\(post.pageTotal)", systemImage: "square.stack.fill")
                         .font(.caption2.weight(.bold))
                         .padding(.horizontal, 6).padding(.vertical, 3)
                         .background(Capsule().fill(Color.black.opacity(0.6)))
@@ -212,7 +212,7 @@ struct GridCell: View {
             }
             .overlay(alignment: .bottom) {
                 // Gallery reading progress.
-                if post.isGallery, let m = progress.mark(post.key) {
+                if post.pageTotal > 1, let m = progress.mark(post.key) {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Rectangle().fill(Color.black.opacity(0.5))
@@ -265,7 +265,7 @@ struct GridCell: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(post.isGallery ? "Gallery of \(post.pages?.count ?? 0) pages" : post.mediaType.label) \(post.id)\(showSource ? " from \(AdapterRegistry.shared.displayName(for: post.siteID))" : "")\(blurred ? ", hidden" : "")\(dimmed ? ", viewed" : "")\(isSelected ? ", selected" : "")")
+            .accessibilityLabel("\(post.pageTotal > 1 ? "Gallery of \(post.pageTotal) pages" : post.mediaType.label) \(post.id)\(showSource ? " from \(AdapterRegistry.shared.displayName(for: post.siteID))" : "")\(blurred ? ", hidden" : "")\(dimmed ? ", viewed" : "")\(isSelected ? ", selected" : "")")
             .accessibilityAddTraits(.isButton)
     }
 }

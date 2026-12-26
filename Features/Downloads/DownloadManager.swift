@@ -44,6 +44,10 @@ final class DownloadManager: NSObject, ObservableObject {
             for i in self.items {
                 if i.state == .completed {
                     keys.insert(i.post.key)
+                    // A saved gallery page ("123-p4") marks its gallery as downloaded too.
+                    if i.post.pages?.count == 1, let r = i.post.key.range(of: "-p", options: .backwards) {
+                        keys.insert(String(i.post.key[..<r.lowerBound]))
+                    }
                     if !self.pendingRemoval.contains(i.id) { h.combine(i.id); h.combine(i.relativePath) }
                 } else {
                     queued += 1
@@ -195,9 +199,26 @@ final class DownloadManager: NSObject, ObservableObject {
 
     // MARK: Enqueue
 
-    /// Adds posts to the queue using the quality and filename settings.
+    /// Galleries as one post per page, loading the pages first where the search didn't list
+    /// them. A gallery whose pages can't be loaded is left out, with a message.
     @MainActor
-    func enqueue(_ posts: [Post]) async {
+    private func splitIntoPages(_ posts: [Post]) async -> [Post] {
+        var out: [Post] = []
+        for post in posts {
+            do {
+                let full = try await GalleryLoader.shared.complete(post)
+                out += full.isGallery ? (0..<full.pageTotal).map(full.page) : [full]
+            } catch {
+                ToastCenter.shared.error(error, prefix: "Couldn't load gallery \(post.id)")
+            }
+        }
+        return out
+    }
+
+    /// Adds posts to the queue using the quality and filename settings. Galleries are saved
+    /// page by page unless `wholeGalleries` is off (then only their cover or first picture).
+    @MainActor
+    func enqueue(_ posts: [Post], wholeGalleries: Bool = true) async {
         guard !LockManager.shared.decoyActive else { return }
         // Live streams (HLS playlists) are many small pieces, not one file.
         let streams = posts.filter { $0.mediaURL.pathExtension.lowercased() == "m3u8" }
@@ -205,10 +226,16 @@ final class DownloadManager: NSObject, ObservableObject {
             ToastCenter.shared.show(streams.count == posts.count ? "Streams can't be downloaded, only played."
                                     : "\(streams.count) stream\(streams.count == 1 ? "" : "s") skipped: streams can only be played.")
         }
-        let posts = posts.filter { $0.mediaURL.pathExtension.lowercased() != "m3u8" }
+        let chosen = posts.filter { $0.mediaURL.pathExtension.lowercased() != "m3u8" }
+        let posts = wholeGalleries ? await splitIntoPages(chosen) : chosen
         guard !posts.isEmpty else { return }
         let settings = AppSettings.shared
-        guard !posts.isEmpty else { return }
+        // "Download all" on a gallery site quickly means thousands of files.
+        if posts.count > chosen.count, posts.count > 300 {
+            guard await Confirm.ask(title: "Download \(posts.count) pages?",
+                                    message: "The \(chosen.count) selected posts have \(posts.count) pages in total. Every page is saved as its own file.",
+                                    confirm: "Download") else { return }
+        }
         // Mobile data: confirm batches and videos first.
         if settings.warnOnCellular, NetworkStatus.shared.onMeteredData,
            posts.count >= 5 || posts.contains(where: { $0.mediaType == .video }) {

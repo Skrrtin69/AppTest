@@ -288,9 +288,10 @@ final class GenericAdapter: SiteAdapter {
 
     /// Builds a Post from one element of the results list. Returns nil if the ID or media URL is missing.
     func mapPost(_ node: Any) -> Post? {
+        let pages = galleryPages(node)
+        // Pages in the single post: its first page is the picture (the search only has a cover).
         guard let id = DottedPath.string(config.postIDPath, in: node)?.nonEmpty,
-              let mediaString = DottedPath.string(config.mediaURLPath, in: node)?.nonEmpty,
-              let original = resolve(mediaString) else { return nil }
+              let original = (config.galleryInPost ? pages?.first : nil) ?? address(config.mediaURLPath, in: node) else { return nil }
         var meta: [String: String] = [:]
         // Prefer an MP4 version when the adapter lists alternates: AVPlayer plays it natively,
         // with sound, while WebM needs the slower web player.
@@ -302,7 +303,7 @@ final class GenericAdapter: SiteAdapter {
                 meta["format"] = "\(mp4.pathExtension.uppercased()) (chosen over \(original.pathExtension.uppercased()))"
             }
         }
-        let thumb = DottedPath.string(config.thumbnailURLPath, in: node).flatMap { resolve($0) } ?? media
+        let thumb = address(config.thumbnailURLPath, in: node) ?? media
         let sample = config.sampleURLPath.flatMap { DottedPath.string($0, in: node) }.flatMap { resolve($0) }
         let typeStrings = DottedPath.strings(config.mediaTypePath, in: node)
         let tags = DottedPath.strings(config.tagsPath, in: node, nameKey: config.tagsNameKey)
@@ -318,7 +319,25 @@ final class GenericAdapter: SiteAdapter {
         return Post(id: id, siteID: config.id, thumbnailURL: thumb, mediaURL: media,
                     mediaType: Self.mediaType(typeStrings: typeStrings, url: media, config: config),
                     tags: tags, sourceURL: source, metadata: meta, sampleURL: sample,
-                    tagCategories: tagCategories(node), pages: galleryPages(node))
+                    tagCategories: tagCategories(node), pages: pages,
+                    pageCount: config.pageCountPath.flatMap { DottedPath.string($0, in: node) }.flatMap { Int($0) })
+    }
+
+    /// The address at a path. A single post may wrap it in an object ({"path": "…", "width": …})
+    /// where the search has plain text.
+    private func address(_ path: String, in node: Any) -> URL? {
+        if let s = DottedPath.string(path, in: node)?.nonEmpty { return resolve(s) }
+        guard path.nonEmpty != nil, let d = DottedPath.evaluate(path, in: node) as? [String: Any] else { return nil }
+        for k in [config.galleryURLKey ?? "url", "url", "path", "src"] {
+            if let s = (d[k] as? String)?.nonEmpty { return resolve(s) }
+        }
+        return nil
+    }
+
+    /// Whether this post's pages still have to be loaded from its own answer.
+    func needsPages(_ post: Post) -> Bool {
+        config.galleryInPost && post.pages == nil && config.postPath.nonEmpty != nil
+            && config.galleryPath?.nonEmpty != nil && !post.mediaURL.isFileURL
     }
 
     static func isMP4(_ url: URL) -> Bool {
@@ -330,8 +349,8 @@ final class GenericAdapter: SiteAdapter {
         guard let p = config.galleryPath?.nonEmpty, let list = DottedPath.evaluate(p, in: node) as? [Any] else { return nil }
         let key = config.galleryURLKey?.nonEmpty ?? "url"
         let urls = list.compactMap { item -> URL? in
-            if let s = item as? String { return resolve(s) }
-            if let d = item as? [String: Any], let s = DottedPath.stringValue(d[key]) { return resolve(s) }
+            if let s = item as? String { return resolve(s, base: config.galleryBaseURL) }
+            if let d = item as? [String: Any], let s = DottedPath.stringValue(d[key]) { return resolve(s, base: config.galleryBaseURL) }
             return nil
         }
         return urls.isEmpty ? nil : urls
@@ -368,19 +387,20 @@ final class GenericAdapter: SiteAdapter {
                 out[.thumbnailURLPath] = "thumbnailURLPath returned nothing"
             }
         }
-        if config.tagsPath.nonEmpty != nil, DottedPath.strings(config.tagsPath, in: node, nameKey: config.tagsNameKey).isEmpty {
+        // With pages in the single post, tags often are too, so none here isn't a problem.
+        if config.tagsPath.nonEmpty != nil, !config.galleryInPost, DottedPath.strings(config.tagsPath, in: node, nameKey: config.tagsNameKey).isEmpty {
             out[.tagsPath] = "tagsPath returned no tags"
         }
         return out
     }
 
-    /// Absolute URLs pass through; relative ones are joined to mediaBaseURL.
-    func resolve(_ s: String) -> URL? {
+    /// Absolute URLs pass through; relative ones are joined to `base` or mediaBaseURL.
+    func resolve(_ s: String, base: String? = nil) -> URL? {
         let t = s.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { return nil }
         if t.hasPrefix("//") { return URL(string: "https:" + t) }
         if let u = URL(string: t), u.scheme != nil { return MediaURL.upgraded(u) }
-        let joined = Self.join(config.mediaBaseURL.absoluteString, t)
+        let joined = Self.join(base?.nonEmpty ?? config.mediaBaseURL.absoluteString, t)
         return URL(string: joined) ?? URL(string: joined.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? joined)
     }
 

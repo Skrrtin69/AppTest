@@ -57,7 +57,11 @@ struct Post: Codable, Hashable, Identifiable {
     var tagCategories: [String: String]? = nil
     /// Every page of a multi-page post (gallery / comic), in order.
     var pages: [URL]? = nil
+    /// How many pages the site says it has, when the search doesn't list the pages themselves.
+    var pageCount: Int? = nil
     var isGallery: Bool { (pages?.count ?? 0) > 1 }
+    /// Pages to show in the grid, known before the pages themselves are loaded.
+    var pageTotal: Int { pages?.count ?? pageCount ?? 0 }
 
     /// Who posted it, when the adapter maps an "uploader" (or author/owner/user) metadata field.
     var uploader: String? {
@@ -77,7 +81,16 @@ struct Post: Codable, Hashable, Identifiable {
     func with(mediaURL: URL, thumbnailURL: URL? = nil) -> Post {
         Post(id: id, siteID: siteID, thumbnailURL: thumbnailURL ?? self.thumbnailURL, mediaURL: mediaURL,
              mediaType: mediaType, tags: tags, sourceURL: sourceURL, metadata: metadata, sampleURL: sampleURL,
-             tagCategories: tagCategories, pages: pages)
+             tagCategories: tagCategories, pages: pages, pageCount: pageCount)
+    }
+
+    /// This post with what only its own answer has (pages, full tags). Pages end up non-nil,
+    /// which marks the post as loaded.
+    func completed(with full: Post) -> Post {
+        Post(id: id, siteID: siteID, thumbnailURL: thumbnailURL, mediaURL: full.mediaURL, mediaType: full.mediaType,
+             tags: full.tags.isEmpty ? tags : full.tags, sourceURL: sourceURL ?? full.sourceURL,
+             metadata: metadata.merging(full.metadata) { mine, _ in mine }, sampleURL: sampleURL ?? full.sampleURL,
+             tagCategories: full.tagCategories ?? tagCategories, pages: full.pages ?? [], pageCount: pageCount)
     }
 
     /// One page of a gallery as its own (single-picture) post, for reading and saving.
@@ -85,7 +98,7 @@ struct Post: Codable, Hashable, Identifiable {
         guard let list = pages, list.indices.contains(i) else { return self }
         var m = metadata; m.removeValue(forKey: "width"); m.removeValue(forKey: "height")
         return Post(id: "\(id)-p\(i + 1)", siteID: siteID, thumbnailURL: list[i], mediaURL: list[i],
-                    mediaType: .image, tags: tags, sourceURL: sourceURL, metadata: m, tagCategories: tagCategories)
+                    mediaType: .image, tags: tags, sourceURL: sourceURL, metadata: m, tagCategories: tagCategories, pages: [list[i]])
     }
 }
 

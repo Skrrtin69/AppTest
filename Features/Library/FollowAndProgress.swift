@@ -98,7 +98,8 @@ extension DownloadManager {
     func enqueueQuietly(_ posts: [Post]) async {
         let warn = AppSettings.shared.warnOnCellular
         AppSettings.shared.warnOnCellular = false
-        await enqueue(posts)
+        // Automatic downloads don't pull in whole galleries (often hundreds of files each).
+        await enqueue(posts, wholeGalleries: false)
         AppSettings.shared.warnOnCellular = warn
     }
 }

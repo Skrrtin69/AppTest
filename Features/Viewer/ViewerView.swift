@@ -31,6 +31,8 @@ struct ViewerView: View {
     @State private var betterFor: PostBatch?
     @ObservedObject private var dominant = DominantColors.shared
     @State private var sizes: [String: CGSize] = [:]
+    /// Why a gallery's pages couldn't be loaded, by post key.
+    @State private var galleryErrors: [String: String] = [:]
     // Vertical drag: swipe down to close; left edge = brightness, right edge = volume.
     @State private var dragMode: ViewerDragMode = .none
     @State private var dragOffset: CGFloat = 0
@@ -62,6 +64,27 @@ struct ViewerView: View {
 
     var current: Post? { posts.indices.contains(index) ? posts[index] : nil }
 
+    /// Loads the pages of the gallery on screen, then of the next one so swiping on is quick.
+    private func loadGalleries() async {
+        guard !isLocal, let key = current?.key else { return }
+        await loadGallery(key)
+        if !Task.isCancelled, posts.indices.contains(index + 1) { await loadGallery(posts[index + 1].key) }
+    }
+
+    /// Swaps the post for its complete version, so the reader, Info, favorites and Save as
+    /// CBZ all see its pages and tags.
+    private func loadGallery(_ key: String) async {
+        guard let post = posts.first(where: { $0.key == key }), GalleryLoader.shared.needsPages(post) else { return }
+        galleryErrors[key] = nil
+        do {
+            let full = try await GalleryLoader.shared.complete(post)
+            if let i = posts.firstIndex(where: { $0.key == key }) { posts[i] = full }
+        } catch {
+            // Swiped away before it finished: it loads when you come back.
+            if !Task.isCancelled { galleryErrors[key] = error.localizedDescription }
+        }
+    }
+
     var body: some View {
         ZStack {
             ViewerBackdrop(style: settings.viewerBackground, color: current.flatMap { dominant.colors[$0.key] }).opacity(1 - Double(min(dragOffset, 400)) / 600).ignoresSafeArea()
@@ -76,6 +99,7 @@ struct ViewerView: View {
                 }
             }
             .ignoresSafeArea()
+            .task(id: current?.key) { await loadGalleries() }
             .offset(y: dragOffset)
             .scaleEffect(1 - min(dragOffset, 400) / 2000)
 
@@ -231,7 +255,10 @@ struct ViewerView: View {
                    onZoom: { zoomed = $0 },
                    onTap: handleTap,
                    onDoubleTap: handleDoubleTap,
-                   onSize: { sizes[posts[i].key] = $0 })
+                   onSize: { sizes[posts[i].key] = $0 },
+                   loadingGallery: !isLocal && GalleryLoader.shared.needsPages(posts[i]),
+                   galleryError: galleryErrors[posts[i].key],
+                   onRetryGallery: { let key = posts[i].key; Task { await loadGallery(key) } })
     }
 
     /// Pager position ↔ post index (reversed in right-to-left mode).
@@ -624,6 +651,10 @@ struct ViewerPage: View {
     var onTap: (CGFloat) -> Void
     var onDoubleTap: () -> Bool = { false }
     var onSize: (CGSize) -> Void
+    /// A gallery whose pages aren't loaded yet (see GalleryLoader).
+    var loadingGallery = false
+    var galleryError: String?
+    var onRetryGallery: () -> Void = {}
 
     @ObservedObject private var settings = AppSettings.shared
     @State private var videoAllowed = false
@@ -643,6 +674,8 @@ struct ViewerPage: View {
         Group {
             if !isNear {
                 Color.clear
+            } else if loadingGallery {
+                GalleryLoadingPage(post: post, error: galleryError, onRetry: onRetryGallery, onTap: { onTap(0.5) })
             } else if post.isGallery {
                 GalleryPage(post: post, isActive: isActive, onTap: { onTap(0.5) }, onFinished: onFinished)
             } else if post.mediaType == .video && settings.mediaWaitsForWiFi && !videoAllowed {

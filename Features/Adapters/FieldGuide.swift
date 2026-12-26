@@ -26,7 +26,7 @@ enum FieldGuide {
         Section("Web addresses", "How to build the address for a search and for a single post. Words in {curly braces} are filled in by the app.",
          [.searchPath, .browsePath, .postPath, .tagSeparator, .tagSpaceReplacement, .firstPageIndex, .sortOptions, .ratingOptions, .randomTag]),
         Section("Finding things in the answer", "Where each piece of information sits inside the site's JSON answer. Use the Field Mapper to discover these — paste an answer, tap a row, choose \"Use as…\".",
-         [.searchResultsPath, .postIDPath, .thumbnailURLPath, .mediaURLPath, .sampleURLPath, .alternateMediaURLPaths, .mediaTypePath, .tagsPath, .tagsNameKey, .tagCategoryKey, .galleryPath, .galleryURLKey, .sourceURLPath, .postResultPath, .metadataPaths]),
+         [.searchResultsPath, .postIDPath, .thumbnailURLPath, .mediaURLPath, .sampleURLPath, .alternateMediaURLPaths, .mediaTypePath, .tagsPath, .tagsNameKey, .tagCategoryKey, .galleryPath, .galleryURLKey, .galleryInPost, .galleryBaseURL, .pageCountPath, .sourceURLPath, .postResultPath, .metadataPaths]),
         Section("Tag suggestions", "Optional. Lets the search bar suggest tags while you type.",
          [.autocompletePath, .autocompleteResultsPath, .autocompleteNameKey, .tagNamePath, .tagCountPath]),
         Section("Media types", "How the app decides if something is a video, a GIF, or a picture.",
@@ -102,6 +102,9 @@ enum FieldGuide {
         e(.poolCountPath, "Pool size", "Inside one pool: how many posts it has.", "post_count")
         e(.poolPostIDsPath, "Pool post IDs", "Inside one pool: the IDs of its posts in reading order (each is opened with Post address).", "post_ids")
         e(.poolSearchTemplate, "Pool search", "Only if pools don't list their post IDs: the search that shows one pool. {id} becomes the pool ID.", "pool:{id}")
+        e(.galleryInPost, "Pages are in the single post", "Turn on when search results only have a gallery's cover, and its pages are in the answer for that one gallery. Gallery pages is then looked up in the answer from Post path, which is loaded when you open or download the gallery.", "false")
+        e(.galleryBaseURL, "Gallery page base address", "Only if pages are on another server than the thumbnails: page addresses that don't start with http are added onto this. Empty = Media base address.", "https://i.example.org/")
+        e(.pageCountPath, "Page count", "Optional. Inside one result: how many pages the gallery has, for the badge in the grid.", "num_pages")
         e(.galleryURLKey, "Gallery page key", "If each page is an object, which key holds the page's address.", "url")
         e(.favoritePath, "Account favorites address", "Optional. Added to the base address; {id} is the post ID. When set and you're logged in, favoriting also saves to your account (POST), and unfavoriting removes it (DELETE).", "favorites/{id}")
         e(.relatedTagsPath, "Related tags address", "Optional. Added to the base address; {tag} is replaced by a tag. When set, the Info panel shows tags that often appear with it.", "tags/related.json?tag={tag}")

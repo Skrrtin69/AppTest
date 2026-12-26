@@ -257,6 +257,7 @@ struct AutoConfigurator {
             await builder.probeFirstPage(adapter: adapter)
         }
         await builder.probeBrowse(adapter: adapter)
+        await builder.probeGallery(adapter: adapter)
         builder.finish()
         return .success(AutoConfigProposal(config: builder.config, guesses: builder.guesses,
                                            sampleNodes: Array(items.prefix(5)), rawJSON: raw,

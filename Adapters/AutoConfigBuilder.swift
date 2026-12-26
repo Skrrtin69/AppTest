@@ -464,6 +464,152 @@ extension AutoConfigurator {
             set(.browsePath, .low, "Searching with nothing typed fails (\(why)) and no list of all posts was found next to the search address. Type something to search this site, or fill this in by hand.")
         }
 
+        // MARK: Galleries whose pages are only in the single post
+
+        static let pageCountKeys = ["num_pages", "page_count", "pages_count", "pagecount", "numpages", "total_pages",
+                                    "filecount", "file_count", "image_count", "pages"]
+        static let pageURLKeys = ["url", "src", "path", "file", "image", "href", "original", "full"]
+
+        /// Results that only say how many pages they have ("num_pages": 24) keep the pages in
+        /// the answer for that one gallery. Finds that address, the page list in it, and the
+        /// server the pages load from (often another one than the thumbnails').
+        mutating func probeGallery(adapter: GenericAdapter) async {
+            let leaves = items.prefix(20).map { AutoConfigurator.leaves($0) }
+            func isCount(_ v: Any?) -> Bool { (v as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } ?? false }
+            guard config.galleryPath == nil, let first = leaves.first,
+                  let countPath = Self.pageCountKeys.lazy.compactMap({ k in
+                      first.keys.sorted().first { p in AutoConfigurator.lastKey(p) == k && leaves.allSatisfy { isCount($0[p]) } }
+                  }).first else { return }
+            // The shortest real gallery is enough to learn from.
+            let sample = zip(items, leaves).map { (item: $0, pages: ($1[countPath] as? NSNumber)?.intValue ?? 0) }
+                .filter { $0.pages > 1 }.min { $0.pages < $1.pages }
+            guard let s = sample, let id = DottedPath.string(config.postIDPath, in: s.item)?.nonEmpty else { return }
+            config.pageCountPath = countPath
+            set(.pageCountPath, .high, "Key \(AutoConfigurator.lastKey(countPath)) is the number of pages; it's shown on each gallery in the grid.")
+
+            let probe = GenericAdapter(config: config, client: adapter.client)
+            probe.session = adapter.session
+            for address in Self.singlePostCandidates(post: config.postPath, search: config.searchPath, browse: config.browsePath) {
+                guard let url = try? probe.buildURL(path: address, vars: ["id": GenericAdapter.encode(id)]),
+                      let json = try? await probe.fetchJSON(url), let answer = json as? [String: Any] else { continue }
+                // The gallery itself, or one wrapped like {"gallery": {…}}.
+                let nodes: [(String, [String: Any])] = [("", answer)] + answer.keys.sorted().compactMap { k in (answer[k] as? [String: Any]).map { (k, $0) } }
+                for (path, node) in nodes where DottedPath.string(config.postIDPath, in: node) == id {
+                    guard let list = Self.pageList(in: node, expected: s.pages) else { continue }
+                    config.postPath = address
+                    config.postResultPath = path.nonEmpty
+                    config.galleryPath = list.path
+                    config.galleryURLKey = list.key
+                    config.galleryInPost = true
+                    set(.postPath, .high, "'\(address)' answers with one gallery, including its pages.")
+                    set(.galleryInPost, .high, "Search results only say how many pages there are; the pages are in the gallery's own answer.")
+                    set(.galleryPath, .high, "Key \(AutoConfigurator.lastKey(list.path)) in the gallery's own answer lists its \(list.count) pages.")
+                    set(.galleryURLKey, .high, list.key == nil ? "Pages are plain addresses, so no key is needed."
+                        : "Each page is an object; its address is under '\(list.key!)'.")
+                    if config.mediaURLPath == config.thumbnailURLPath {
+                        set(.mediaURLPath, .high, "Results only have a cover; the full pictures are the gallery's pages, loaded when you open it.")
+                    }
+                    await choosePageBase(first: list.first, adapter: adapter)
+                    assignGalleryTags(node)
+                    if config.metadataPaths["title"] == nil,
+                       let t = ["title", "english_title", "title_english", "pretty_title", "name"].first(where: { first[$0] is String }) {
+                        config.metadataPaths["title"] = t
+                    }
+                    return
+                }
+            }
+            set(.galleryPath, .low, "Results have a page count but not the pages, and no address for a single gallery was found. Galleries open with only their cover until Post path and Gallery pages are filled in.")
+        }
+
+        /// Addresses that may answer with one post: the one already found, the list of all
+        /// posts plus an ID, then usual names next to the search.
+        static func singlePostCandidates(post: String, search: String, browse: String?) -> [String] {
+            var out: [String] = []
+            func add(_ s: String) { if !s.isEmpty, !out.contains(s) { out.append(s) } }
+            func path(_ s: String) -> String { s.split(separator: "?", omittingEmptySubsequences: false).first.map(String.init) ?? s }
+            /// "posts.json" → "posts/{id}.json"
+            func one(_ list: String) -> String {
+                let ext = (list as NSString).pathExtension
+                return ext.isEmpty ? list + "/{id}" : (list as NSString).deletingPathExtension + "/{id}." + ext
+            }
+            add(post)
+            if let b = browse?.nonEmpty { add(one(path(b))) }
+            let segments = path(search).split(separator: "/").map(String.init)
+            guard let last = segments.last else { return out }
+            let ext = (last as NSString).pathExtension
+            for name in ["galleries", "gallery", "posts", "post", "items", "item", "books", "albums", "g"] {
+                add(one((segments.dropLast() + [ext.isEmpty ? name : "\(name).\(ext)"]).joined(separator: "/")))
+            }
+            return out
+        }
+
+        /// The list of page addresses inside one gallery: one as long as the page count, or
+        /// else a longer list that is named like pages.
+        static func pageList(in node: [String: Any], expected: Int) -> (path: String, key: String?, first: String, count: Int)? {
+            var named: (path: String, key: String?, first: String, count: Int)?
+            for (p, v) in AutoConfigurator.leaves(node).sorted(by: { $0.key < $1.key }) {
+                guard let list = v as? [Any], !list.isEmpty else { continue }
+                var found: (path: String, key: String?, first: String, count: Int)?
+                if let strings = list as? [String], strings.allSatisfy(AutoConfigurator.isURLString) {
+                    found = (p, nil, strings[0], list.count)
+                } else if let objects = list as? [[String: Any]],
+                          let k = pageURLKeys.first(where: { k in objects.allSatisfy { ($0[k] as? String).map(AutoConfigurator.isURLString) ?? false } }),
+                          let address = objects[0][k] as? String {
+                    found = (p, k, address, list.count)
+                }
+                guard let f = found else { continue }
+                if f.count == expected { return f }
+                if named == nil, f.count > 1, contains(AutoConfigurator.lastKey(p), any: ["page", "image", "file", "photo"]) != nil { named = f }
+            }
+            return named
+        }
+
+        /// Where relative page addresses load from: tried on the media base address, then on
+        /// the site's usual media servers. (A thumbnail server is tried last.)
+        private mutating func choosePageBase(first: String, adapter: GenericAdapter) async {
+            config.galleryBaseURL = nil
+            guard !AutoConfigurator.isHTTP(first) else {
+                set(.galleryBaseURL, .high, "Page addresses are complete (start with http), so no base address is needed.")
+                return
+            }
+            let media = config.mediaBaseURL.absoluteString
+            var bases = ["i", "images", "img", "cdn", "media", "static"].map { "\(parts.scheme)://\($0).\(parts.host)/" }
+            if !parts.host.contains(".") || parts.host.first?.isLetter != true { bases = [] }
+            let host = config.mediaBaseURL.host ?? ""
+            if host.hasPrefix("t.") || host.hasPrefix("thumb") { bases.append(media) } else { bases.insert(media, at: 0) }
+            bases.append(parts.origin + "/")
+            let probe = GenericAdapter(config: config, client: adapter.client)
+            for base in bases {
+                guard let url = probe.resolve(first, base: base),
+                      let (_, resp) = try? await adapter.client.data(for: url, rateLimited: false, acceptAnyStatus: true),
+                      (200...299).contains(resp.statusCode),
+                      !(resp.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().contains("text/html") else { continue }
+                if base != media { config.galleryBaseURL = base }
+                set(.galleryBaseURL, .high, base == media ? "Pages load from the same place as the thumbnails."
+                    : "Pages like '\(first.prefix(40))' don't come from the thumbnail server; joined to \(base) they loaded correctly.")
+                return
+            }
+            set(.galleryBaseURL, .low, "Pages like '\(first.prefix(40))' are relative and didn't load from any of the site's usual media servers. Fill in where they come from.")
+        }
+
+        /// Tags that only the gallery's own answer has.
+        private mutating func assignGalleryTags(_ node: [String: Any]) {
+            guard config.tagsPath.isEmpty, let tags = node["tags"] as? [Any], !tags.isEmpty else { return }
+            if tags is [String] {
+                config.tagsPath = "tags"
+            } else if let objects = tags as? [[String: Any]],
+                      let k = ["name", "tag", "label"].first(where: { k in objects.allSatisfy { $0[k] is String } }) {
+                config.tagsPath = "tags"
+                config.tagsNameKey = k
+                set(.tagsNameKey, .high, "Each tag is an object; its text is under '\(k)'.")
+                if let c = ["category", "type", "namespace"].first(where: { c in objects.allSatisfy { $0[c] is String } }) {
+                    config.tagCategoryKey = c
+                    set(.tagCategoryKey, .high, "Each tag has a '\(c)' (like artist), used to color tags and offer Follow Artist.")
+                }
+            } else { return }
+            set(.tagsPath, .high, "Tags are in the gallery's own answer, so they appear once a gallery is opened.")
+        }
+
         /// Browse addresses to try for a search address: the search without its {tags}
         /// parameter, then a search-like last folder ("search", "find") swapped for list-like
         /// names, then the folder above it. Other parameters ({page}, {sort}...) are kept.

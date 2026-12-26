@@ -577,6 +577,13 @@ A full review of video playback while paging (the original paging fix is intact)
 - **Opening a site with nothing typed works on sites whose search needs words.** New optional adapter field `browsePath`: the address used when the search box is empty (same placeholders as `searchPath` except `{tags}`). After analyzing, Auto-Configure runs an empty search; if the site refuses it (nhentai answers 400 "Validation error"), it tries addresses next to the search one — the search without its `{tags}` parameter, `search` swapped for `galleries`, `posts`, `all`, `list`, `browse`, `latest`, `recent` or `items`, and the folder above — and keeps the first whose results map to posts with the same fields (for nhentai: `v2/galleries?page={page}`). Editable under Web addresses › Browse path.
 - **A blank sample tag no longer breaks those sites.** When the search refuses an empty query (HTTP 400/422) and no sample tag was typed, Auto-Configure retries once with the word "a", so typing just `nhentai.net` resolves to its v2 search.
 
+**Gallery sites (Phase 39)**
+- **Galleries open with all their pages on sites whose search only lists covers** (nhentai and similar). The pages are loaded from the gallery's own answer when you open it (and the next one's, so swiping on is quick), then the existing reader takes over: page counter, resume, split spreads, vertical reading, Save as CBZ. Tags and artists that only the gallery's own answer has show up in the Info panel too.
+- The grid shows the page count before a gallery is opened.
+- **Download saves every page of a gallery**, each as its own file (`123-p1`, `123-p2`…). It used to save one picture. More than 300 pages at once asks first. Followed artists' automatic downloads still save only the cover or first picture.
+- New adapter fields: `galleryInPost` (pages are in the `postPath` answer), `galleryBaseURL` (pages are on another server than the thumbnails), `pageCountPath`.
+- Auto-Configure fills them in: when results have a page count but no pages, it finds the single-gallery address, the page list, the server the pages load from, and the tags.
+
 **Device fixes (Phase 37)**
 - **An MP4 kept playing its sound after you swiped to the next post.** The pager doesn't update a page once it's off screen, so the player never heard it had left. The viewer now tells every player which post is on screen, and they pause or start from that directly.
 - **"Loading video..." could come back over a video that was already playing** and stay there even after the download finished. A player that was replaced (a silent retry, a rebuilt page) reported "closed" a moment later, and that was applied to the new player. Ready, error and timeout now belong to one player each, and reports from a replaced one are ignored.

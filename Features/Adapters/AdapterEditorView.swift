@@ -232,6 +232,9 @@ struct AdapterEditorView: View {
         case .tagCategoryKey: plain(opt(\.tagCategoryKey), "category", id: "field-tagCategoryKey")
         case .galleryPath: plain(opt(\.galleryPath), "pages", id: "field-galleryPath")
         case .galleryURLKey: plain(opt(\.galleryURLKey), "url", id: "field-galleryURLKey")
+        case .galleryInPost: Toggle("Pages are in the single post", isOn: $c.galleryInPost)
+        case .galleryBaseURL: plain(opt(\.galleryBaseURL), "(same as Media base address)", id: "field-galleryBaseURL")
+        case .pageCountPath: plain(opt(\.pageCountPath), "num_pages", id: "field-pageCountPath")
         case .zipExtensions:
             plain(Binding(get: { c.zipExtensions.joined(separator: " ") },
                           set: { c.zipExtensions = $0.split(whereSeparator: { $0 == " " || $0 == "," || $0 == "\n" }).map { String($0).lowercased() } }),

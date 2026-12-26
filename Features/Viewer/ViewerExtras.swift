@@ -71,14 +71,15 @@ struct VerticalReader: View {
     var onOpenPaged: (Int) -> Void
     var onTap: () -> Void
 
-    /// Every row: galleries are expanded into their pages; `post` is the index in `posts`.
-    private var rows: [(id: Int, post: Int, item: Post)] {
-        var out: [(Int, Int, Post)] = []
+    /// Every row: galleries are expanded into their pages; `post` is the index in `posts`,
+    /// `start` marks a post's first row (it stays the same when a gallery's pages arrive).
+    private var rows: [(id: Int, post: Int, start: Bool, item: Post)] {
+        var out: [(Int, Int, Bool, Post)] = []
         for (i, p) in posts.enumerated() {
             if p.isGallery {
-                for n in 0..<(p.pages?.count ?? 0) { out.append((out.count, i, p.page(n))) }
+                for n in 0..<(p.pages?.count ?? 0) { out.append((out.count, i, n == 0, p.page(n))) }
             } else {
-                out.append((out.count, i, p))
+                out.append((out.count, i, true, p))
             }
         }
         return out
@@ -91,7 +92,7 @@ struct VerticalReader: View {
                 LazyVStack(spacing: 2) {
                     ForEach(rows, id: \.id) { row in
                         VerticalItem(post: row.item)
-                            .id("post-\(row.post)-\(row.item.id)")
+                            .id(row.start ? "post-\(row.post)" : "post-\(row.post)-\(row.item.id)")
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: RowTops.self, value: [row.id: g.frame(in: .named("vertical")).minY])
                             })
@@ -112,8 +113,8 @@ struct VerticalReader: View {
                 }
             }
             .onAppear {
-                guard let first = rows.first(where: { $0.post == startIndex }) else { return }
-                let target = "post-\(first.post)-\(first.item.id)"
+                guard posts.indices.contains(startIndex) else { return }
+                let target = "post-\(startIndex)"
                 proxy.scrollTo(target, anchor: .top)
                 // Rows above change height as their pictures load (tall strips especially),
                 // which pushes the start post down; settle on it again shortly after.

@@ -99,6 +99,13 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
     var galleryPath: String?
     /// If gallery pages are objects, which key holds each page's address.
     var galleryURLKey: String?
+    /// The search only has a gallery's cover; its pages (galleryPath) are in the single-post
+    /// answer (postPath), which is loaded when the gallery is opened or downloaded.
+    var galleryInPost: Bool = false
+    /// Start of relative page addresses when pages are on another server than the thumbnails.
+    var galleryBaseURL: String?
+    /// Inside one result: how many pages it has (shown in the grid before the pages are loaded).
+    var pageCountPath: String?
     /// Address endings of frame-by-frame animation archives (played as animations).
     var zipExtensions: [String] = ["zip"]
     /// Inside one result: the list of animation frames with their delays,
@@ -129,7 +136,7 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
         case sortOptions, ratingOptions, userAgent, proxyHost, proxyPort, timeoutSeconds, headers
         case alternateMediaURLPaths, tagSpaceReplacement, autocompletePath, autocompleteResultsPath, autocompleteNameKey, tagNamePath, tagCountPath, randomTag
         case relatedTagsPath, wikiPath, tagAliasesPath, votePath, accountSettingsPath, registerURL
-        case authUserParamName, apiKeyPageURL, favoritePath, tagCategoryKey, galleryPath, galleryURLKey, zipExtensions, zipFramesPath, externalArchiveURL, poolsPath, poolsResultsPath, poolIDPath, poolNamePath, poolCountPath, poolPostIDsPath, poolSearchTemplate
+        case authUserParamName, apiKeyPageURL, favoritePath, tagCategoryKey, galleryPath, galleryURLKey, galleryInPost, galleryBaseURL, pageCountPath, zipExtensions, zipFramesPath, externalArchiveURL, poolsPath, poolsResultsPath, poolIDPath, poolNamePath, poolCountPath, poolPostIDsPath, poolSearchTemplate
     }
 
     init(id: String, displayName: String, baseURL: URL, searchPath: String, postPath: String,
@@ -212,6 +219,9 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
         tagCategoryKey = try c.decodeIfPresent(String.self, forKey: .tagCategoryKey)
         galleryPath = try c.decodeIfPresent(String.self, forKey: .galleryPath)
         galleryURLKey = try c.decodeIfPresent(String.self, forKey: .galleryURLKey)
+        galleryInPost = try c.decodeIfPresent(Bool.self, forKey: .galleryInPost) ?? false
+        galleryBaseURL = try c.decodeIfPresent(String.self, forKey: .galleryBaseURL)
+        pageCountPath = try c.decodeIfPresent(String.self, forKey: .pageCountPath)
         zipExtensions = try c.decodeIfPresent([String].self, forKey: .zipExtensions) ?? ["zip"]
         zipFramesPath = try c.decodeIfPresent(String.self, forKey: .zipFramesPath)
         externalArchiveURL = try c.decodeIfPresent(String.self, forKey: .externalArchiveURL)
@@ -266,6 +276,9 @@ struct AdapterConfig: Codable, Hashable, Identifiable {
         try c.encode(tagCategoryKey, forKey: .tagCategoryKey)
         try c.encode(galleryPath, forKey: .galleryPath)
         try c.encode(galleryURLKey, forKey: .galleryURLKey)
+        try c.encode(galleryInPost, forKey: .galleryInPost)
+        try c.encode(galleryBaseURL, forKey: .galleryBaseURL)
+        try c.encode(pageCountPath, forKey: .pageCountPath)
         try c.encode(zipExtensions, forKey: .zipExtensions)
         try c.encode(zipFramesPath, forKey: .zipFramesPath)
         try c.encode(externalArchiveURL, forKey: .externalArchiveURL)
