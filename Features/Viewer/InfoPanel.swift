@@ -100,6 +100,7 @@ struct InfoPanel: View {
                     row("Site", AdapterRegistry.shared.displayName(for: post.siteID))
                     row("ID", post.id)
                     row("Type", post.mediaType.label)
+                    if post.pageTotal > 1 { row("Pages", "\(post.pageTotal)") }
                     row("Dimensions", pixelSize.map { "\(Int($0.width)) × \(Int($0.height))" } ?? "Unknown until loaded")
                     if let u = post.uploader {
                         HStack {

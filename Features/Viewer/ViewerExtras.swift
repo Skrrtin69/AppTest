@@ -225,6 +225,18 @@ struct GalleryPage: View {
         return row.half != nil || (ratios[row.page] ?? 0) > 1.2
     }
 
+    /// Takes the row itself: scrollTo with an optional id (rows.last?.id) matches no row and
+    /// silently does nothing. Repeated once, because pages change height as they load.
+    private func jump(to row: Row?, _ proxy: ScrollViewProxy) {
+        guard let id = row?.id else { return }
+        withAnimation { proxy.scrollTo(id, anchor: .top) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(id, anchor: .top) }
+    }
+
+    private func barIcon(_ name: String) -> some View {
+        Image(systemName: name).frame(width: 40, height: 36).contentShape(Rectangle())
+    }
+
     var body: some View {
         let pages = post.pages ?? []
         let rows = self.rows
@@ -276,7 +288,7 @@ struct GalleryPage: View {
             .overlay(alignment: .top) {
                 if isActive, let page = offerResume {
                     Button {
-                        withAnimation { proxy.scrollTo(rows.first { $0.page == page }?.id, anchor: .top) }
+                        jump(to: rows.first { $0.page == page }, proxy)
                         offerResume = nil
                     } label: {
                         Label("Continue Reading · page \(page + 1) of \(pages.count)", systemImage: "book")
@@ -291,22 +303,25 @@ struct GalleryPage: View {
             }
             .overlay(alignment: .bottom) {
                 if isActive {
-                    HStack(spacing: 14) {
-                        Button { withAnimation { proxy.scrollTo(rows.first?.id, anchor: .top) } } label: { Image(systemName: "arrow.up.to.line") }
+                    HStack(spacing: 4) {
+                        Button { jump(to: rows.first, proxy) } label: { barIcon("arrow.up.to.line") }
                             .accessibilityLabel("First page")
                         Text("\(current + 1) / \(pages.count)")
                             .font(.subheadline.monospacedDigit().weight(.semibold))
                             .accessibilityIdentifier("galleryCounter")
                             .accessibilityLabel("Page \(current + 1) of \(pages.count)")
-                        Button { withAnimation { proxy.scrollTo(rows.last?.id, anchor: .top) } } label: { Image(systemName: "arrow.down.to.line") }
+                        Button { jump(to: rows.last, proxy) } label: { barIcon("arrow.down.to.line") }
                             .accessibilityLabel("Last page")
-                        Button { Task { await CBZExporter.export(post) } } label: { Image(systemName: "archivebox") }
+                        Button { Task { await CBZExporter.export(post) } } label: { barIcon("archivebox") }
                             .accessibilityLabel("Save as CBZ")
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .padding(.horizontal, 6)
                     .background(Capsule().fill(Color.black.opacity(0.6)))
-                    .padding(.bottom, 90)
+                    // A near miss stays here instead of toggling the controls.
+                    .contentShape(Capsule())
+                    .onTapGesture {}
+                    .padding(.bottom, 88)
                 }
             }
             .onAppear {
