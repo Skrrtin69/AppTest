@@ -44,10 +44,8 @@ final class DownloadManager: NSObject, ObservableObject {
             for i in self.items {
                 if i.state == .completed {
                     keys.insert(i.post.key)
-                    // A saved gallery page ("123-p4") marks its gallery as downloaded too.
-                    if i.post.pages?.count == 1, let r = i.post.key.range(of: "-p", options: .backwards) {
-                        keys.insert(String(i.post.key[..<r.lowerBound]))
-                    }
+                    // A saved gallery page marks its gallery as downloaded too.
+                    if let p = i.post.galleryPage { keys.insert("\(i.post.siteID):\(p.gallery)") }
                     if !self.pendingRemoval.contains(i.id) { h.combine(i.id); h.combine(i.relativePath) }
                 } else {
                     queued += 1
@@ -279,13 +277,17 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     /// Applies the folder and filename templates. Tokens: {site} {id} {index} {type} {date}.
+    /// Gallery pages get a folder per gallery and names that sort in reading order:
+    /// site/123/123_001.jpg ({id} is 123 in the folder and 123_001 in the file name).
     static func relativePath(for post: Post, url: URL, index: Int, settings: AppSettings) -> String {
         let date: String = {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
         }()
-        func fill(_ t: String) -> String {
+        let page = post.galleryPage
+        let nameID = page.map { "\($0.gallery)_" + String(format: "%03d", $0.number) } ?? post.id
+        func fill(_ t: String, id: String) -> String {
             t.replacingOccurrences(of: "{site}", with: post.siteID)
-                .replacingOccurrences(of: "{id}", with: post.id)
+                .replacingOccurrences(of: "{id}", with: id)
                 .replacingOccurrences(of: "{index}", with: String(index))
                 .replacingOccurrences(of: "{type}", with: post.mediaType.rawValue)
                 .replacingOccurrences(of: "{date}", with: date)
@@ -298,8 +300,12 @@ final class DownloadManager: NSObject, ObservableObject {
         if ext.isEmpty || ext.count > 5 {
             ext = post.mediaType == .video ? "mp4" : (post.mediaType == .gif ? "gif" : "jpg")
         }
-        let folder = fill(settings.folderTemplate).split(separator: "/").map { sanitize(String($0)) }.filter { !$0.isEmpty && $0 != ".." }.joined(separator: "/")
-        let name = sanitize(fill(settings.filenameTemplate).replacingOccurrences(of: "/", with: "_")).nonEmpty ?? post.id
+        var folderTemplate = settings.folderTemplate
+        if page != nil, !folderTemplate.contains("{id}") { folderTemplate += "/{id}" }
+        // The default name's {index} would only repeat the page number.
+        let nameTemplate = page != nil && settings.filenameTemplate == AppSettings.defaultFilenameTemplate ? "{id}" : settings.filenameTemplate
+        let folder = fill(folderTemplate, id: page?.gallery ?? post.id).split(separator: "/").map { sanitize(String($0)) }.filter { !$0.isEmpty && $0 != ".." }.joined(separator: "/")
+        let name = sanitize(fill(nameTemplate, id: nameID).replacingOccurrences(of: "/", with: "_")).nonEmpty ?? post.id
         var rel = folder.isEmpty ? "\(name).\(ext)" : "\(folder)/\(name).\(ext)"
         // Avoid overwriting an existing file.
         var n = 2
@@ -506,6 +512,9 @@ final class DownloadManager: NSObject, ObservableObject {
             tasks[id]?.cancel(); tasks[id] = nil
             if let item = items.first(where: { $0.id == id }), item.state == .completed, let f = item.fileURL {
                 try? FileManager.default.removeItem(at: f)
+                // The gallery's own folder goes with its last page (rmdir only removes empty ones).
+                let folder = f.deletingLastPathComponent()
+                if let p = item.post.galleryPage, folder.lastPathComponent == p.gallery { _ = rmdir(folder.path) }
             }
             if let m = mo(id) { ctx.delete(m) }
         }

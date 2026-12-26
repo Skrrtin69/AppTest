@@ -29,13 +29,33 @@ struct LibraryView: View {
     var items: [DownloadItem] {
         let list = filteredItems
         switch sortOrder {
-        case .newest: return list
-        case .oldest: return list.reversed()
+        case .newest: return Self.galleriesInReadingOrder(list)
+        case .oldest: return Self.galleriesInReadingOrder(list.reversed())
         case .largest: return list.sorted { $0.bytesTotal > $1.bytesTotal }
         case .shuffled:
             let seed = shuffleSeed
             return list.map { (FavoritesView.mix($0.id, seed), $0) }.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
+    }
+
+    /// Keeps a gallery's pages together and in reading order, where its first item was.
+    static func galleriesInReadingOrder(_ list: [DownloadItem]) -> [DownloadItem] {
+        var galleries: [String: [(number: Int, item: DownloadItem)]] = [:]
+        let keys = list.map { item -> String? in
+            guard let p = item.post.galleryPage else { return nil }
+            let key = "\(item.post.siteID):\(p.gallery)"
+            galleries[key, default: []].append((p.number, item))
+            return key
+        }
+        guard !galleries.isEmpty else { return list }
+        var out: [DownloadItem] = []
+        for (item, key) in zip(list, keys) {
+            guard let key = key else { out.append(item); continue }
+            // Placed as a whole at its first item; nothing left for the others.
+            guard let pages = galleries.removeValue(forKey: key) else { continue }
+            out += pages.sorted { $0.number < $1.number }.map { $0.item }
+        }
+        return out
     }
 
     private var filteredItems: [DownloadItem] {

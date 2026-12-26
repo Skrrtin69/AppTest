@@ -93,6 +93,12 @@ struct Post: Codable, Hashable, Identifiable {
              tagCategories: full.tagCategories ?? tagCategories, pages: full.pages ?? [], pageCount: pageCount)
     }
 
+    /// For a post made by page(_:): the ID of its gallery and the page number, from 1.
+    var galleryPage: (gallery: String, number: Int)? {
+        guard pages?.count == 1, let r = id.range(of: "-p", options: .backwards), let n = Int(id[r.upperBound...]) else { return nil }
+        return (String(id[..<r.lowerBound]), n)
+    }
+
     /// One page of a gallery as its own (single-picture) post, for reading and saving.
     func page(_ i: Int) -> Post {
         guard let list = pages, list.indices.contains(i) else { return self }

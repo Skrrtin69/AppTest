@@ -216,7 +216,7 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("maxDownloadPicker")
                 } header: { Text("Downloads") } footer: {
-                    Text("Name placeholders: {site} {id} {index} {type} {date}. Use / in Folder for sub-folders, e.g. {site}/{type}. Files are saved in Files › On My iPhone › MediaDeck › Downloads. Changing Background downloads applies after restarting the app; if this device can't do background downloads, the app notices and switches to regular downloads automatically.")
+                    Text("Name placeholders: {site} {id} {index} {type} {date}. Use / in Folder for sub-folders, e.g. {site}/{type}. Each gallery gets its own folder, with its pages numbered in order. Files are saved in Files › On My iPhone › MediaDeck › Downloads. Changing Background downloads applies after restarting the app; if this device can't do background downloads, the app notices and switches to regular downloads automatically.")
                 }
 
                 Section {
